@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&family=Titan+One&display=swap" rel="stylesheet">
+    
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance Tracker</title>
+    <style>
+        .titan-one-regular {
+            font-family: "Titan One", sans-serif;
+            font-weight: 400;
+            font-style: normal;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 900px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #faf8f5;
+            color: #505353
+        }
+        h1 {
+            color: #86CD82;
+            font-family: 'Titan One', sans-serif;
+        }
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        input, select, button {
+            padding: 10px;
+            margin: 5px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        button {
+            background: #9CD699;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover {
+            background: #9CD699;
+        }
+        .class-card {
+            padding: 15px;
+            margin: 10px 0;
+            background: #f5f1eb;
+            border-radius: 5px;
+            border-left: 4px solid #9CD699;
+            cursor: pointer;
+        }
+        .class-card:hover {
+            background: #f0ede7;
+        }
+        .class-card.selected {
+            background: #e89b7e;
+            color: white;
+        }
+        .student-item {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .attendance-btn {
+            padding: 5px 15px;
+            margin: 0 5px;
+            font-size: 14px;
+        }
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .tab {
+            padding: 10px 20px;
+            background: #f5f5f5;
+            border: none;
+            cursor: pointer;
+            border-radius: 5px;
+        }
+        .tab.active {
+            background: #9CD699;
+            color: white;
+        }
+        .hidden {
+            display: none;
+        }
+        .back-btn {
+            background: #6c757d;
+            margin-bottom: 10px;
+        }
+        .section-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            background: #9CD699;
+            color: white;
+            border-radius: 12px;
+            font-size: 12px;
+            margin-left: 10px;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+        }
+    </style>
+</head>
+<body>
+    <div id="loadingView" class="loading">Loading...</div>
+
+    <div id="mainContent" class="hidden">
+        <h1>Attendance Tracker</h1>
+
+        <!-- Main View: List of Sections -->
+        <div id="mainView">
+            <div class="section">
+                <h2>Your Sections</h2>
+                <input type="text" id="sectionName" placeholder="Section name">
+                <button onclick="createSection()">Create Section</button>
+                <div id="sectionList" style="margin-top: 20px;"></div>
+            </div>
+        </div>
+
+        <!-- Section Detail View -->
+        <div id="sectionView" class="hidden">
+            <button class="back-btn" onclick="backToMain()">← Back to Sections</button>
+            
+            <h2 id="currentSectionName"></h2>
+
+            <div class="tabs">
+                <button class="tab active" onclick="switchTab('students')">Manage Students</button>
+                <button class="tab" onclick="switchTab('attendance')">Take Attendance</button>
+                <button class="tab" onclick="switchTab('history')">Attendance History</button>
+            </div>
+
+            <!-- Students Tab -->
+            <div id="studentsTab" class="section">
+                <h3>Add Students</h3>
+                <input type="text" id="studentName" placeholder="Student name">
+                <input type="email" id="studentEmail" placeholder="Email (optional)">
+                <input type="text" id="studentId" placeholder="Student ID (optional)">
+                <button onclick="addStudent()">Add Student</button>
+                <div id="studentList" style="margin-top: 20px;"></div>
+            </div>
+
+            <!-- Attendance Tab -->
+            <div id="attendanceTab" class="section hidden">
+                <h3>Take Attendance</h3>
+                <label>Date: </label>
+                <input type="date" id="attendanceDate">
+                <div id="attendanceList" style="margin-top: 20px;"></div>
+            </div>
+
+            <!-- History Tab -->
+            <div id="historyTab" class="section hidden">
+                <h3>Attendance History</h3>
+                <div id="historyList"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Integrating Firebase -->
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+        import { 
+            getFirestore, 
+            collection, 
+            addDoc, 
+            getDocs,
+            doc,
+            updateDoc,
+            query,
+            orderBy
+        } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+
+       
+        const firebaseConfig = {
+            apiKey: "AIzaSyB_w7O4Isp4iuwMYes9_fzLZdYJ65XTmNI",
+            authDomain: "attendance-tracker-738ed.firebaseapp.com",
+            projectId: "attendance-tracker-738ed",
+            storageBucket: "attendance-tracker-738ed.firebasestorage.app",
+            messagingSenderId: "914117476085",
+            appId: "1:914117476085:web:7fdd43be15249d423c4fbc"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        // Data storage
+        let sections = [];
+        let currentSection = null;
+        let currentSectionId = null;
+        let currentTab = 'students';
+
+        // Load data from Firebase on page load
+        window.onload = async function() {
+            await loadSections();
+            document.getElementById('loadingView').classList.add('hidden');
+            document.getElementById('mainContent').classList.remove('hidden');
+            displaySections();
+        }
+
+        // Load all sections from Firebase
+        async function loadSections() {
+            try {
+                const sectionsRef = collection(db, 'sections');
+                const snapshot = await getDocs(sectionsRef);
+                
+                sections = [];
+                for (const docSnap of snapshot.docs) {
+                    const sectionData = {
+                        id: docSnap.id,
+                        ...docSnap.data()
+                    };
+                    
+                    // Load students for this section
+                    const studentsRef = collection(db, `sections/${docSnap.id}/students`);
+                    const studentsSnapshot = await getDocs(studentsRef);
+                    sectionData.students = studentsSnapshot.docs.map(studentDoc => ({
+                        id: studentDoc.id,
+                        ...studentDoc.data()
+                    }));
+                    
+                    // Load attendance for this section
+                    const attendanceRef = collection(db, `sections/${docSnap.id}/attendance`);
+                    const attendanceSnapshot = await getDocs(attendanceRef);
+                    sectionData.attendance = {};
+                    attendanceSnapshot.docs.forEach(attDoc => {
+                        const data = attDoc.data();
+                        sectionData.attendance[data.date] = {
+                            ...data.records,
+                            _docId: attDoc.id
+                        };
+                    });
+                    
+                    sections.push(sectionData);
+                }
+            } catch (error) {
+                console.error('Error loading sections:', error);
+                alert('Error loading data. Check console for details.');
+            }
+        }
+
+        // Create a new section
+        window.createSection = async function() {
+            const name = document.getElementById('sectionName').value;
+            if (!name) {
+                alert('Please enter a section name');
+                return;
+            }
+            
+            try {
+                await addDoc(collection(db, 'sections'), {
+                    name: name,
+                    createdAt: new Date().toISOString()
+                });
+                
+                document.getElementById('sectionName').value = '';
+                await loadSections();
+                displaySections();
+            } catch (error) {
+                console.error('Error creating section:', error);
+                alert('Error creating section. Check console.');
+            }
+        }
+
+        // Display all sections
+        window.displaySections = function() {
+            const list = document.getElementById('sectionList');
+            if (sections.length === 0) {
+                list.innerHTML = '<p style="color: #999;">No sections yet.</p>';
+                return;
+            }
+            
+            list.innerHTML = '';
+            sections.forEach(section => {
+                const card = document.createElement('div');
+                card.className = 'class-card';
+                card.innerHTML = `
+                    <strong>${section.name}</strong>
+                    <span class="section-badge">${section.students.length} students</span>
+                `;
+                card.onclick = () => openSection(section.id);
+                list.appendChild(card);
+            });
+        }
+
+        // Open a specific section
+        window.openSection = function(sectionId) {
+            currentSectionId = sectionId;
+            currentSection = sections.find(s => s.id === sectionId);
+            if (!currentSection) return;
+
+            document.getElementById('mainView').classList.add('hidden');
+            document.getElementById('sectionView').classList.remove('hidden');
+            document.getElementById('currentSectionName').textContent = currentSection.name;
+            
+            // Set today's date
+            document.getElementById('attendanceDate').value = new Date().toISOString().split('T')[0];
+            
+            switchTab('students');
+        }
+
+        // Go back to main view
+        window.backToMain = function() {
+            document.getElementById('mainView').classList.remove('hidden');
+            document.getElementById('sectionView').classList.add('hidden');
+            currentSection = null;
+            currentSectionId = null;
+            displaySections();
+        }
+
+        // Switch tabs
+        window.switchTab = function(tabName) {
+            currentTab = tabName;
+            
+            // Update tab buttons
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            event.target.classList.add('active');
+            
+            // Hide all tabs
+            document.getElementById('studentsTab').classList.add('hidden');
+            document.getElementById('attendanceTab').classList.add('hidden');
+            document.getElementById('historyTab').classList.add('hidden');
+            
+            // Show selected tab
+            if (tabName === 'students') {
+                document.getElementById('studentsTab').classList.remove('hidden');
+                displayStudents();
+            } else if (tabName === 'attendance') {
+                document.getElementById('attendanceTab').classList.remove('hidden');
+                displayAttendanceList();
+            } else if (tabName === 'history') {
+                document.getElementById('historyTab').classList.remove('hidden');
+                displayHistory();
+            }
+        }
+
+        // Add student to current section
+        window.addStudent = async function() {
+            if (!currentSectionId) return;
+            
+            const name = document.getElementById('studentName').value;
+            const email = document.getElementById('studentEmail').value;
+            const studentId = document.getElementById('studentId').value;
+            
+            if (!name) {
+                alert('Please enter student name');
+                return;
+            }
+            
+            try {
+                await addDoc(collection(db, `sections/${currentSectionId}/students`), {
+                    name: name,
+                    email: email || '',
+                    studentId: studentId || '',
+                    addedAt: new Date().toISOString()
+                });
+                
+                document.getElementById('studentName').value = '';
+                document.getElementById('studentEmail').value = '';
+                document.getElementById('studentId').value = '';
+                
+                // Reload section data
+                await loadSections();
+                currentSection = sections.find(s => s.id === currentSectionId);
+                displayStudents();
+            } catch (error) {
+                console.error('Error adding student:', error);
+                alert('Error adding student. Check console.');
+            }
+        }
+
+        // Display students in current section
+        window.displayStudents = function() {
+            if (!currentSection) return;
+            
+            const list = document.getElementById('studentList');
+            
+            if (currentSection.students.length === 0) {
+                list.innerHTML = '<p style="color: #999;">No students yet.</p>';
+                return;
+            }
+            
+            list.innerHTML = '<h4>Students in this section:</h4>';
+            currentSection.students.forEach(student => {
+                list.innerHTML += `
+                    <div class="student-item">
+                        <div>
+                            <strong>${student.name}</strong>
+                            ${student.email ? '<br><small>' + student.email + '</small>' : ''}
+                            ${student.studentId ? '<br><small>ID: ' + student.studentId + '</small>' : ''}
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        // Display attendance marking interface
+        window.displayAttendanceList = function() {
+            if (!currentSection) return;
+            
+            const list = document.getElementById('attendanceList');
+            const date = document.getElementById('attendanceDate').value;
+            
+            if (currentSection.students.length === 0) {
+                list.innerHTML = '<p style="color: #999;">No students to track. Add students in the "Manage Students" tab first.</p>';
+                return;
+            }
+            
+            list.innerHTML = '';
+            currentSection.students.forEach(student => {
+                const status = currentSection.attendance[date]?.[student.id] || 'none';
+                
+                const item = document.createElement('div');
+                item.className = 'student-item';
+                item.innerHTML = `
+                    <div><strong>${student.name}</strong></div>
+                    <div>
+                        <button class="attendance-btn" onclick="markAttendance('${date}', '${student.id}', 'present')" 
+                                style="background: ${status === 'present' ? '#48bb78' : '#ddd'}; color: ${status === 'present' ? 'white' : 'black'}">
+                            Present
+                        </button>
+                        <button class="attendance-btn" onclick="markAttendance('${date}', '${student.id}', 'absent')"
+                                style="background: ${status === 'absent' ? '#f56565' : '#ddd'}; color: ${status === 'absent' ? 'white' : 'black'}">
+                            Absent
+                        </button>
+                        <button class="attendance-btn" onclick="markAttendance('${date}', '${student.id}', 'late')"
+                                style="background: ${status === 'late' ? '#ed8936' : '#ddd'}; color: ${status === 'late' ? 'white' : 'black'}">
+                            Late
+                        </button>
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+        }
+
+        // Mark attendance for a student
+        window.markAttendance = async function(date, studentId, status) {
+            if (!currentSectionId) return;
+            
+            try {
+                const existingDocId = currentSection.attendance[date]?._docId;
+                const attendanceRef = collection(db, `sections/${currentSectionId}/attendance`);
+                
+                if (existingDocId) {
+                    // Update existing record
+                    const currentRecords = {...currentSection.attendance[date]};
+                    delete currentRecords._docId;
+                    currentRecords[studentId] = status;
+                    
+                    await updateDoc(doc(db, `sections/${currentSectionId}/attendance`, existingDocId), {
+                        records: currentRecords,
+                        updatedAt: new Date().toISOString()
+                    });
+                } else {
+                    // Create new record
+                    await addDoc(attendanceRef, {
+                        date: date,
+                        records: { [studentId]: status },
+                        createdAt: new Date().toISOString()
+                    });
+                }
+                
+                // Reload section data
+                await loadSections();
+                currentSection = sections.find(s => s.id === currentSectionId);
+                displayAttendanceList();
+            } catch (error) {
+                console.error('Error marking attendance:', error);
+                alert('Error saving attendance. Check console.');
+            }
+        }
+
+        // Display attendance history
+        window.displayHistory = function() {
+            if (!currentSection) return;
+            
+            const list = document.getElementById('historyList');
+            const dates = Object.keys(currentSection.attendance)
+                .filter(key => key !== '_docId')
+                .sort()
+                .reverse();
+            
+            if (dates.length === 0) {
+                list.innerHTML = '<p style="color: #999;">No attendance records yet.</p>';
+                return;
+            }
+            
+            list.innerHTML = '';
+            dates.forEach(date => {
+                let presentCount = 0;
+                let absentCount = 0;
+                let lateCount = 0;
+                
+                Object.entries(currentSection.attendance[date]).forEach(([key, status]) => {
+                    if (key === '_docId') return;
+                    if (status === 'present') presentCount++;
+                    if (status === 'absent') absentCount++;
+                    if (status === 'late') lateCount++;
+                });
+                
+                const dateObj = new Date(date);
+                const formattedDate = dateObj.toLocaleDateString('en-US', { 
+                    weekday: 'long', 
+                    year: 'numeric', 
+                    month: 'long', 
+                    day: 'numeric' 
+                });
+                
+                list.innerHTML += `
+                    <div style="margin: 15px 0; padding: 15px; background: #f5f5f5; border-radius: 5px; border-left: 4px solid #d4632f;">
+                        <strong>${formattedDate}</strong><br>
+                        <span style="color: #48bb78;">Present: ${presentCount}</span> | 
+                        <span style="color: #f56565;">Absent: ${absentCount}</span> | 
+                        <span style="color: #ed8936;">Late: ${lateCount}</span>
+                    </div>
+                `;
+            });
+        }
+
+        // Update attendance list when date changes
+        document.getElementById('attendanceDate').addEventListener('change', displayAttendanceList);
+    </script>
+</body>
+</html>
