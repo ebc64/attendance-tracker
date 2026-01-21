@@ -1,1 +1,4 @@
-Attendance tracking website.
+This is an attendance tracking website that allows professors to keep track of absences and tardies.
+The app requires users to first select/add a class before taking attendance for specific students.
+Past attendance records are organized by date and class totals rather than student.
+Data is stored in a firebase database.
